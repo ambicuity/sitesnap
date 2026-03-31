@@ -1,0 +1,85 @@
+/* Theme tokens */
+:root,
+:root[data-theme='dark'] {
+  --oled-bg: #060a14;
+  --oled-surface: rgba(255, 255, 255, 0.04);
+  --oled-surface-raised: rgba(255, 255, 255, 0.07);
+  --oled-border: rgba(255, 255, 255, 0.1);
+  --oled-border-focus: rgba(26, 159, 255, 0.8);
+  --oled-text: #eaf2ff;
+  --oled-text-muted: rgba(202, 220, 255, 0.55);
+  --oled-accent: #1a9fff;
+  --oled-accent-2: #7c3aed;
+  --oled-chrome-strong: rgba(6, 10, 20, 0.95);
+  --oled-chrome-soft: rgba(6, 10, 20, 0.72);
+  --oled-canvas-a: #0d1220;
+  --oled-canvas-b: #111827;
+  --oled-overlay-bg: rgba(6, 10, 20, 0.95);
+  --oled-input-bg: rgba(0, 0, 0, 0.5);
+  --oled-elevation-shadow: rgba(0, 0, 0, 0.6);
+  --popup-progress-banner-bg: rgba(26, 159, 255, 0.1);
+  --popup-progress-banner-border: rgba(26, 159, 255, 0.26);
+  --popup-progress-track: rgba(255, 255, 255, 0.16);
+  --popup-progress-fill-a: #1a9fff;
+  --popup-progress-fill-b: #7c3aed;
+  --popup-progress-label: #8ac9ff;
+}
+
+:root[data-theme='light'] {
+  --oled-bg: #f4f8ff;
+  --oled-surface: rgba(18, 34, 66, 0.05);
+  --oled-surface-raised: rgba(18, 34, 66, 0.09);
+  --oled-border: rgba(12, 33, 74, 0.18);
+  --oled-border-focus: rgba(21, 121, 255, 0.72);
+  --oled-text: #0f1d38;
+  --oled-text-muted: rgba(15, 29, 56, 0.62);
+  --oled-accent: #0b86ff;
+  --oled-accent-2: #5f3ee6;
+  --oled-chrome-strong: rgba(233, 242, 255, 0.95);
+  --oled-chrome-soft: rgba(233, 242, 255, 0.8);
+  --oled-canvas-a: #e6eefb;
+  --oled-canvas-b: #dce7f7;
+  --oled-overlay-bg: rgba(248, 252, 255, 0.95);
+  --oled-input-bg: rgba(255, 255, 255, 0.86);
+  --oled-elevation-shadow: rgba(19, 45, 84, 0.22);
+  --popup-progress-banner-bg: #deecff;
+  --popup-progress-banner-border: #b6d6ff;
+  --popup-progress-track: #8ebcf7;
+  --popup-progress-fill-a: #2f7de7;
+  --popup-progress-fill-b: #5f3ee6;
+  --popup-progress-label: #1468d6;
+}
+
+/* Shared */
+:root {
+  --ui-size-factor: 1;
+
+  /* Glass */
+  --glass-blur: 18px;
+
+  /* Radii */
+  --radius-bento: 14px;
+  --radius-sm: 8px;
+  --radius-xs: 6px;
+
+  /* Spacing */
+  --sp-xs: 4px;
+  --sp-sm: 8px;
+  --sp-md: 12px;
+  --sp-lg: 16px;
+  --sp-xl: 24px;
+
+  /* Typography */
+  --tracking-premium: 0.08em;
+
+  /* Animations */
+  --staccato-fast: 80ms;
+  --staccato-base: 150ms;
+
+  /* Layout */
+  --toolbar-height: calc(48px * var(--ui-size-factor));
+  --tool-palette-width: calc(56px * var(--ui-size-factor));
+  --inspector-width: calc(220px * var(--ui-size-factor));
+  --status-bar-height: calc(28px * var(--ui-size-factor));
+  --icon-size: calc(18px * var(--ui-size-factor));
+}

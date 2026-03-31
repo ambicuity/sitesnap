@@ -5,17 +5,19 @@ This project follows [Semantic Versioning](https://semver.org/) and uses the [Ke
 
 ## [Unreleased]
 
-### Added
-
-- Curated GitHub governance bootstrap for private-repo operations:
-  - Modern gh-aw workflow set (`daily-backlog-burner`, `daily-test-improver`, `issue-triage-agent`, `pr-fix`)
-  - Structured issue forms and updated PR template for SiteSnap
-  - CODEOWNERS, SUPPORT guide, and labels bootstrap assets
+## [1.0.1] - 2026-03-31
 
 ### Changed
 
-- Standardized changelog file name to `CHANGELOG.md`.
-- Updated contributors automation/docs wording for SiteSnap repository conventions.
+- Improved full-page capture performance with a faster capture hot path and lower average end-to-end runtime.
+- Reduced per-frame overhead in capture processing to improve responsiveness on long pages.
+- Tuned capture pacing behavior for better throughput while preserving reliability under browser limits.
+- Refined capture release documentation and version metadata for the `1.0.1` release.
+
+### Fixed
+
+- Resolved top-header capture consistency issues in sticky/fixed-header pages.
+- Improved frame-to-frame stability in capture sequencing and stitching inputs.
 
 ## [1.0.0] - 2026-03-20
 

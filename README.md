@@ -75,10 +75,6 @@ Vite compiles these entrypoints into `dist/`:
 - `object-src 'self'`
 - `base-uri 'self'`
 
-### Tracker shielding
-
-Background runtime includes declarative network blocking rules for known tracker domains when rules are enabled.
-
 ## Permissions
 
 Current Manifest V3 permissions (`manifest.json`):
@@ -89,16 +85,14 @@ Current Manifest V3 permissions (`manifest.json`):
 - `scripting`
 - `sidePanel`
 - `downloads`
-- `declarativeNetRequest`
-
-Host permissions:
-
-- `<all_urls>`
 
 Notes:
 
-- `downloads` is build-verified by `scripts/check-manifest-permissions.mjs`.
+- Host access is requested per-site at capture time through `optional_host_permissions` (`http://*/*`, `https://*/*`).
+- Persistent `host_permissions` are intentionally empty to keep least-privilege defaults.
+- Permission hardening is build-verified by `scripts/check-manifest-permissions.mjs`.
 - `Alt+Shift+P` is configured for `_execute_action` command.
+- See the internal permission-to-feature mapping in [`docs/permissions-matrix.md`](docs/permissions-matrix.md).
 
 ## Tech Stack
 
@@ -179,14 +173,20 @@ For repository changes:
 
 ## Release and Versioning
 
-- Extension version is currently `1.0.0` in `manifest.json` and `package.json`.
+- Extension version is currently `1.0.1` in `manifest.json` and `package.json`.
 - User-facing repository changes should be recorded in `CHANGELOG.md` under `## [Unreleased]`.
 
 ## Known Constraints
 
 - Built for Chromium/Chrome extension runtime (MV3).
 - Requires unpacked-extension loading in development.
-- Host permission scope is currently broad (`<all_urls>`) to support capture workflows across arbitrary sites.
+- Site access is runtime-granted per origin when capture is initiated.
+
+## Privacy Policy
+
+- Dedicated policy: [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md)
+- Suggested public URL for Chrome Web Store privacy field:
+  - `https://github.com/ambicuity/sitesnap/blob/main/PRIVACY_POLICY.md`
 
 ## Support
 
