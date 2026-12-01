@@ -1,0 +1,186 @@
+name: Chrome Web Store Publish
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Submit uploaded package for review"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      CWS_PUBLISHER_ID: 8b00f945-9ad2-4149-a831-8f017da3a783
+      CWS_ITEM_ID: cjjomnacgdgbpfmadihoahlhpipipdjk
+      PYTHONUNBUFFERED: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Validate release version matches tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          EXPECTED="${TAG#v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          MANIFEST_VERSION="$(node -p "require('./manifest.json').version")"
+          PUBLIC_MANIFEST_VERSION="$(node -p "require('./public/manifest.json').version")"
+
+          if [[ -n "${GITHUB_REF_TYPE:-}" && "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            if [[ "$EXPECTED" != "$PKG_VERSION" || "$EXPECTED" != "$MANIFEST_VERSION" || "$EXPECTED" != "$PUBLIC_MANIFEST_VERSION" ]]; then
+              echo "Version mismatch for tag ${TAG}."
+              echo "expected=${EXPECTED} package=${PKG_VERSION} manifest=${MANIFEST_VERSION} publicManifest=${PUBLIC_MANIFEST_VERSION}"
+              exit 1
+            fi
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm run test
+
+      - name: Build extension
+        run: npm run build
+
+      - name: Package extension
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./dist/manifest.json').version")"
+          ZIP_NAME="sitesnap-cws-upload-v${VERSION}.zip"
+          cd dist
+          zip -qr "../${ZIP_NAME}" .
+          cd ..
+          echo "ZIP_NAME=${ZIP_NAME}" >> "$GITHUB_ENV"
+          echo "ZIP_PATH=${GITHUB_WORKSPACE}/${ZIP_NAME}" >> "$GITHUB_ENV"
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: chrome-extension-package
+          path: ${{ env.ZIP_PATH }}
+          if-no-files-found: error
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Install publish dependencies
+        run: python -m pip install --upgrade pip google-auth requests
+
+      - name: Upload and publish in Chrome Web Store
+        env:
+          CWS_SERVICE_ACCOUNT_JSON: ${{ secrets.CWS_SERVICE_ACCOUNT_JSON }}
+          CWS_PUBLISH_INPUT: ${{ github.event.inputs.publish || 'true' }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${CWS_SERVICE_ACCOUNT_JSON:-}" ]]; then
+            echo "Missing required secret: CWS_SERVICE_ACCOUNT_JSON"
+            exit 1
+          fi
+
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import requests
+          from google.oauth2 import service_account
+          from google.auth.transport.requests import Request
+
+          sa_raw = os.environ["CWS_SERVICE_ACCOUNT_JSON"]
+          sa = json.loads(sa_raw)
+
+          zip_path = Path(os.environ["ZIP_PATH"])
+          publisher_id = os.environ["CWS_PUBLISHER_ID"]
+          item_id = os.environ["CWS_ITEM_ID"]
+          should_publish = os.environ.get("CWS_PUBLISH_INPUT", "true").lower() == "true"
+
+          if not zip_path.exists():
+              raise SystemExit(f"Package not found: {zip_path}")
+
+          creds = service_account.Credentials.from_service_account_info(
+              sa,
+              scopes=["https://www.googleapis.com/auth/chromewebstore"],
+          )
+          creds.refresh(Request())
+          token = creds.token
+
+          headers = {"Authorization": f"Bearer {token}"}
+          base = f"https://chromewebstore.googleapis.com/v2/publishers/{publisher_id}/items/{item_id}"
+          upload_url = f"https://chromewebstore.googleapis.com/upload/v2/publishers/{publisher_id}/items/{item_id}:upload"
+
+          import time
+
+          with zip_path.open("rb") as f:
+              upload_resp = requests.post(upload_url, headers=headers, data=f, timeout=180)
+          if upload_resp.status_code < 200 or upload_resp.status_code >= 300:
+              raise SystemExit(f"Upload failed ({upload_resp.status_code}): {upload_resp.text[:500]}")
+          upload_json = upload_resp.json()
+
+          # The upload may still be processing. Poll fetchStatus until it settles so we
+          # never publish a stale revision on top of a failed/in-progress upload.
+          upload_state = (upload_json.get("uploadState") or "").upper()
+          deadline = 300  # seconds
+          waited = 0
+          while upload_state in ("UPLOAD_IN_PROGRESS", "IN_PROGRESS"):
+              if waited >= deadline:
+                  raise SystemExit("Upload still in progress after timeout; aborting before publish.")
+              time.sleep(10)
+              waited += 10
+              poll_resp = requests.get(f"{base}:fetchStatus", headers=headers, timeout=60)
+              if poll_resp.status_code < 200 or poll_resp.status_code >= 300:
+                  raise SystemExit(f"Fetch status failed ({poll_resp.status_code}): {poll_resp.text[:500]}")
+              submitted = poll_resp.json().get("submittedItemRevisionStatus") or {}
+              upload_state = (submitted.get("uploadState") or upload_json.get("uploadState") or "").upper()
+              if upload_state in ("SUCCESS", "SUCCEEDED", ""):
+                  break
+
+          if upload_state in ("FAILURE", "FAILED"):
+              detail = upload_json.get("itemError") or upload_json
+              raise SystemExit(f"Upload did not succeed (state={upload_state}): {json.dumps(detail)[:500]}")
+
+          publish_json = None
+          if should_publish:
+              publish_resp = requests.post(f"{base}:publish", headers=headers, timeout=60)
+              if publish_resp.status_code < 200 or publish_resp.status_code >= 300:
+                  raise SystemExit(f"Publish failed ({publish_resp.status_code}): {publish_resp.text[:500]}")
+              publish_json = publish_resp.json()
+
+          status_resp = requests.get(f"{base}:fetchStatus", headers=headers, timeout=60)
+          if status_resp.status_code < 200 or status_resp.status_code >= 300:
+              raise SystemExit(f"Fetch status failed ({status_resp.status_code}): {status_resp.text[:500]}")
+          status_json = status_resp.json()
+
+          summary = {
+              "itemId": item_id,
+              "uploadedCrxVersion": upload_json.get("crxVersion"),
+              "uploadState": upload_json.get("uploadState"),
+              "publishRequested": should_publish,
+              "publishState": (publish_json or {}).get("state"),
+              "publishedRevision": ((status_json.get("publishedItemRevisionStatus") or {}).get("distributionChannels") or [{}])[0].get("crxVersion"),
+              "submittedRevisionState": (status_json.get("submittedItemRevisionStatus") or {}).get("state"),
+              "submittedRevision": ((status_json.get("submittedItemRevisionStatus") or {}).get("distributionChannels") or [{}])[0].get("crxVersion"),
+          }
+
+          print("Chrome Web Store summary:")
+          print(json.dumps(summary, indent=2))
+          PY
