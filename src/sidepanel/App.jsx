@@ -461,6 +461,7 @@ export default function SidePanelApp() {
     const fallback = buildFallbackImageData();
     setBaseImage(fallback);
     setWorkingImage(fallback);
+    setStatus('No capture available — capture a page to begin.');
   }, [context?.url, currentSessionId, recentCapture?.sessionId, recentCapture?.ts, recentCapture?.url, requestedSessionId]);
 
   const captureCurrentSite = useCallback(async () => {
@@ -1625,6 +1626,12 @@ export default function SidePanelApp() {
                       try {
                         const url = captureMeta.url || '';
                         if (!url || url === 'about:blank') return '—';
+                        const parsed = new URL(url);
+                        // Only link out to real web pages; anything else
+                        // (including javascript:/data: URLs) renders as text.
+                        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+                          return url;
+                        }
                         return (
                           <a
                             href={url}
@@ -1633,7 +1640,7 @@ export default function SidePanelApp() {
                             className="sp-inspector-url-link"
                             title={url}
                           >
-                            {new URL(url).hostname || url}
+                            {parsed.hostname || url}
                           </a>
                         );
                       } catch {

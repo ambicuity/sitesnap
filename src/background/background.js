@@ -695,6 +695,40 @@ async function markCaptureFailure(sessionId, errorMessage) {
   await updateCaptureSession(sessionId, { status: 'failed', error: errorMessage });
 }
 
+function buildSingleViewportResult({ tab, init, mode, dataUrl }) {
+  const viewportWidth = init.viewportWidth || 0;
+  const viewportHeight = init.viewportHeight || 0;
+  const frame = {
+    x: 0,
+    y: 0,
+    clip: { x: 0, y: 0, width: viewportWidth, height: viewportHeight },
+    capture: { x: 0, y: 0, width: viewportWidth, height: viewportHeight },
+    isMain: true,
+    isTopOfElt: true
+  };
+  return {
+    tabId: tab.id,
+    tabTitle: tab.title || '',
+    url: tab.url || '',
+    schemaVersion: 2,
+    mode,
+    canvasBg: init.canvasBg || null,
+    bgRegions: Array.isArray(init.bgRegions) ? init.bgRegions : [],
+    metrics: {
+      fullHeight: viewportHeight,
+      fullWidth: viewportWidth,
+      viewportHeight,
+      viewportWidth,
+      dpr: init.dpr || 1,
+      overlap: 0,
+      stride: viewportHeight,
+      positions: [0]
+    },
+    chunks: [{ index: 0, dataUrl, ...frame }],
+    frames: [{ index: 0, ...frame }]
+  };
+}
+
 async function performCapturePass({ tab, sessionId, mode }) {
   await injectCaptureScript(tab.id);
 
@@ -739,46 +773,7 @@ async function performCapturePass({ tab, sessionId, mode }) {
     // Single viewport page — capture once and return
     const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
     await sendTabMessage(tab.id, { type: 'SITESNAP_CAPTURE_RESTORE' }, CAPTURE_ENGINE_DEFAULTS.restoreTimeoutMs, { frameId: activeRoute.frameId }).catch(() => undefined);
-    const viewportWidth = init.viewportWidth || 0;
-    const viewportHeight = init.viewportHeight || 0;
-    return {
-      tabId: tab.id,
-      tabTitle: tab.title || '',
-      url: tab.url || '',
-      schemaVersion: 2,
-      mode,
-      canvasBg: init.canvasBg || null,
-      bgRegions: Array.isArray(init.bgRegions) ? init.bgRegions : [],
-      metrics: {
-        fullHeight: viewportHeight,
-        fullWidth: viewportWidth,
-        viewportHeight,
-        viewportWidth,
-        dpr: init.dpr || 1,
-        overlap: 0,
-        stride: viewportHeight,
-        positions: [0]
-      },
-      chunks: [{
-        index: 0,
-        x: 0,
-        y: 0,
-        dataUrl,
-        clip: { x: 0, y: 0, width: viewportWidth, height: viewportHeight },
-        capture: { x: 0, y: 0, width: viewportWidth, height: viewportHeight },
-        isMain: true,
-        isTopOfElt: true
-      }],
-      frames: [{
-        index: 0,
-        x: 0,
-        y: 0,
-        clip: { x: 0, y: 0, width: viewportWidth, height: viewportHeight },
-        capture: { x: 0, y: 0, width: viewportWidth, height: viewportHeight },
-        isMain: true,
-        isTopOfElt: true
-      }]
-    };
+    return buildSingleViewportResult({ tab, init, mode, dataUrl });
   }
 
   // fast-capture capture loop: iterate over pre-computed positions
@@ -849,46 +844,7 @@ async function performCapturePass({ tab, sessionId, mode }) {
         if (numPositions === 0) {
           const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
           await sendTabMessage(tab.id, { type: 'SITESNAP_CAPTURE_RESTORE' }, CAPTURE_ENGINE_DEFAULTS.restoreTimeoutMs, { frameId: activeRoute.frameId }).catch(() => undefined);
-          const viewportWidth = init.viewportWidth || 0;
-          const viewportHeight = init.viewportHeight || 0;
-          return {
-            tabId: tab.id,
-            tabTitle: tab.title || '',
-            url: tab.url || '',
-            schemaVersion: 2,
-            mode,
-            canvasBg: init.canvasBg || null,
-            bgRegions: Array.isArray(init.bgRegions) ? init.bgRegions : [],
-            metrics: {
-              fullHeight: viewportHeight,
-              fullWidth: viewportWidth,
-              viewportHeight,
-              viewportWidth,
-              dpr: init.dpr || 1,
-              overlap: 0,
-              stride: viewportHeight,
-              positions: [0]
-            },
-            chunks: [{
-              index: 0,
-              x: 0,
-              y: 0,
-              dataUrl,
-              clip: { x: 0, y: 0, width: viewportWidth, height: viewportHeight },
-              capture: { x: 0, y: 0, width: viewportWidth, height: viewportHeight },
-              isMain: true,
-              isTopOfElt: true
-            }],
-            frames: [{
-              index: 0,
-              x: 0,
-              y: 0,
-              clip: { x: 0, y: 0, width: viewportWidth, height: viewportHeight },
-              capture: { x: 0, y: 0, width: viewportWidth, height: viewportHeight },
-              isMain: true,
-              isTopOfElt: true
-            }]
-          };
+          return buildSingleViewportResult({ tab, init, mode, dataUrl });
         }
         maxFrameBudget = Math.max(240, numPositions * 4);
         i = 0;
@@ -1149,17 +1105,31 @@ async function startScrollCapture({ tabId } = {}) {
       frameCount: captured.chunks.length,
       retryMode: captured.mode
     };
+    // History is bounded; prune the per-session maps to the same retained set
+    // so long browser sessions cannot grow chrome.storage.session without bound.
+    const nextHistory = [historyEntry, ...captureState.captureHistory].slice(0, 20);
+    const retainedIds = new Set([sessionId]);
+    for (const entry of nextHistory) {
+      if (entry?.sessionId) {
+        retainedIds.add(entry.sessionId);
+      }
+    }
+    const pickRetainedSessions = (map = {}) => Object.fromEntries(
+      Object.entries(map).filter(([id]) => retainedIds.has(id))
+    );
     await setCaptureState({
       ...captureState,
       captureChunks: {
-        ...captureState.captureChunks,
+        ...pickRetainedSessions(captureState.captureChunks),
         [sessionId]: chunkRefs
       },
       captureResults: {
-        ...captureState.captureResults,
+        ...pickRetainedSessions(captureState.captureResults),
         [sessionId]: result
       },
-      captureHistory: [historyEntry, ...captureState.captureHistory].slice(0, 20)
+      captureSessions: pickRetainedSessions(captureState.captureSessions),
+      captureErrors: pickRetainedSessions(captureState.captureErrors),
+      captureHistory: nextHistory
     });
     await updateCaptureSession(sessionId, {
       status: 'completed',
@@ -1315,13 +1285,14 @@ async function deleteCapture({ sessionId }) {
   const { [sessionId]: _removedResult, ...remainingResults } = captureState.captureResults;
   const { [sessionId]: _removedSession, ...remainingSessions } = captureState.captureSessions;
   const { [sessionId]: _removedChunks, ...remainingChunks } = captureState.captureChunks;
+  const { [sessionId]: _removedError, ...remainingErrors } = captureState.captureErrors || {};
   const updatedHistory = (captureState.captureHistory || []).filter((entry) => entry.sessionId !== sessionId);
   await setCaptureState({
     ...captureState,
     captureResults: remainingResults,
     captureSessions: remainingSessions,
     captureChunks: remainingChunks,
-    captureErrors: captureState.captureErrors || {},
+    captureErrors: remainingErrors,
     captureHistory: updatedHistory
   });
   captureBlobCache.delete(sessionId);
@@ -1354,12 +1325,9 @@ async function exportCapture({ sessionId, pngDataUrl, pdfDataUrl, exportMeta }) 
       }
     }
   });
-  if (pngDataUrl) {
-    await chrome.tabs.create({ url: pngDataUrl });
-  }
-  if (pdfDataUrl) {
-    await chrome.tabs.create({ url: pdfDataUrl });
-  }
+  // File delivery is handled by the caller through chrome.downloads.
+  // Extension pages must not navigate tabs to data: URLs (blocked top-level
+  // navigation), so pngDataUrl/pdfDataUrl previews are recorded, never opened.
   return { sessionId, exported: true };
 }
 
@@ -1389,7 +1357,19 @@ async function ensureCaptureHostPermission(tabUrl) {
   if (!originPattern) {
     throw new Error('This page is restricted and cannot be captured (for example chrome:// or extension pages).');
   }
-  // Host permissions are statically declared in the manifest — no runtime request needed.
+  // Host access is declared via optional_host_permissions and granted at runtime
+  // per site when capture starts, matching the store listing and privacy policy.
+  const permissionsApi = chrome?.permissions;
+  if (permissionsApi?.contains && permissionsApi?.request) {
+    const origins = [originPattern];
+    const alreadyGranted = await permissionsApi.contains({ origins }).catch(() => false);
+    if (!alreadyGranted) {
+      const granted = await permissionsApi.request({ origins }).catch(() => false);
+      if (!granted) {
+        throw new Error('Site access was not granted. Approve access for this site and try capturing again.');
+      }
+    }
+  }
   return originPattern;
 }
 
@@ -1443,11 +1423,14 @@ async function scanFormsInActiveTab() {
     return controls.map((node, index) => {
       const id = node.id || `field-${index + 1}`;
       const label = node.getAttribute('aria-label') || node.getAttribute('name') || node.id || node.tagName.toLowerCase();
+      const fieldType = String(node.type || '').toLowerCase();
+      // Never pull secrets into extension storage: password/hidden values stay blank.
+      const isSensitiveField = node.tagName.toLowerCase() === 'input' && (fieldType === 'password' || fieldType === 'hidden');
       return {
         id,
         label,
         kind: node.tagName.toLowerCase(),
-        value: 'value' in node ? node.value : ''
+        value: isSensitiveField ? '' : ('value' in node ? node.value : '')
       };
     });
   });

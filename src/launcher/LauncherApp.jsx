@@ -269,7 +269,8 @@ export default function LauncherApp({ surface = 'popup' } = {}) {
    * to confirm before discarding it.
    */
   async function doCapture() {
-    if (recent?.sessionId) {
+    // Only prompt when there is a live capture that would actually be replaced.
+    if (recent?.sessionId && recent?.available !== false) {
       const confirmed = window.confirm(
         'A capture already exists. Starting a new capture will replace it.\n\nContinue?'
       );
@@ -341,7 +342,12 @@ export default function LauncherApp({ surface = 'popup' } = {}) {
 
       const canvas = await buildStitchedCanvas(result);
 
-      const baseName = recent.url ? new URL(recent.url).hostname : 'capture';
+      let baseName = 'capture';
+      try {
+        baseName = recent.url ? new URL(recent.url).hostname || 'capture' : 'capture';
+      } catch {
+        baseName = 'capture';
+      }
       const safeName = `sitesnap-${baseName}-${recent.startedAt || Date.now()}`;
 
       if (format === 'png' || format === 'jpeg') {

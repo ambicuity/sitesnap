@@ -183,11 +183,14 @@ function canvasToBlob(canvas, type = 'image/png', quality) {
 }
 
 function sanitizeFilenamePart(value) {
-  return (value || 'capture')
+  const cleaned = String(value || 'capture')
     .replace(/[^a-z0-9]+/gi, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 64)
     .toLowerCase();
+  // Non-latin titles (e.g. CJK) sanitize to an empty string — fall back instead
+  // of producing filenames like `sitesnap--<stamp>.png`.
+  return cleaned || 'capture';
 }
 
 async function triggerDownload(blob, filename) {
@@ -560,6 +563,56 @@ async function boot() {
     return output;
   }
 
+  async function runEditorExport({ exportPng, exportJpeg, exportLabel }) {
+    const output = buildOutputCanvas();
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    let hostPart = 'sitesnap';
+    try {
+      hostPart = new URL(captureResult.url || 'https://sitesnap.local').hostname || 'sitesnap';
+    } catch {
+      hostPart = 'sitesnap';
+    }
+    const base = sanitizeFilenamePart(captureResult.tabTitle || hostPart || 'sitesnap');
+    let exportMeta = {
+      watermarkEnabled: Boolean(watermarkToggle.checked)
+    };
+    if (exportPng) {
+      const pngBlob = await canvasToBlob(output, 'image/png');
+      await triggerDownload(pngBlob, `sitesnap-${base}-${stamp}.png`);
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+        setStatus('PNG downloaded & copied to clipboard.');
+      } catch {
+        setStatus('PNG downloaded.');
+      }
+      exportMeta = {
+        ...exportMeta,
+        pngBytes: pngBlob.size
+      };
+    } else if (exportJpeg) {
+      const options = getCanvasExportOptions('jpeg', exportPreferences.jpegQuality);
+      const jpegBlob = await canvasToBlob(output, options.mimeType, options.quality);
+      await triggerDownload(jpegBlob, `sitesnap-${base}-${stamp}${options.extension}`);
+      exportMeta = {
+        ...exportMeta,
+        jpegBytes: jpegBlob.size,
+        jpegQuality: options.quality
+      };
+    } else {
+      const pdfBlob = await buildPdfBlobFromCanvas(output, exportPreferences.pdfPaperSize);
+      await triggerDownload(pdfBlob, `sitesnap-${base}-${stamp}.pdf`);
+      exportMeta = {
+        ...exportMeta,
+        pdfBytes: pdfBlob.size
+      };
+    }
+    await runtimeClient.exportCapture({
+      sessionId,
+      exportMeta
+    });
+    setStatus(`${exportLabel} downloaded.`);
+  }
+
   async function submitTextComposer() {
     const value = String(textInput.value || '').trim();
     if (!textAnchor || !value) {
@@ -678,53 +731,11 @@ async function boot() {
       const exportJpeg = button.classList.contains('js-export-jpeg');
       const exportLabel = exportPng ? 'PNG' : (exportJpeg ? 'JPEG' : 'PDF');
       setStatus(`Preparing ${exportLabel} export...`);
-      const output = buildOutputCanvas();
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-      let hostPart = 'sitesnap';
       try {
-        hostPart = new URL(captureResult.url || 'https://sitesnap.local').hostname || 'sitesnap';
-      } catch {
-        hostPart = 'sitesnap';
+        await runEditorExport({ exportPng, exportJpeg, exportLabel });
+      } catch (err) {
+        setStatus(`Export failed: ${err?.message || 'unknown error'}`);
       }
-      const base = sanitizeFilenamePart(captureResult.tabTitle || hostPart || 'sitesnap');
-      let exportMeta = {
-        watermarkEnabled: Boolean(watermarkToggle.checked)
-      };
-      if (exportPng) {
-        const pngBlob = await canvasToBlob(output, 'image/png');
-        await triggerDownload(pngBlob, `sitesnap-${base}-${stamp}.png`);
-        try {
-          await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
-          setStatus('PNG downloaded & copied to clipboard.');
-        } catch {
-          setStatus('PNG downloaded.');
-        }
-        exportMeta = {
-          ...exportMeta,
-          pngBytes: pngBlob.size
-        };
-      } else if (exportJpeg) {
-        const options = getCanvasExportOptions('jpeg', exportPreferences.jpegQuality);
-        const jpegBlob = await canvasToBlob(output, options.mimeType, options.quality);
-        await triggerDownload(jpegBlob, `sitesnap-${base}-${stamp}${options.extension}`);
-        exportMeta = {
-          ...exportMeta,
-          jpegBytes: jpegBlob.size,
-          jpegQuality: options.quality
-        };
-      } else {
-        const pdfBlob = await buildPdfBlobFromCanvas(output, exportPreferences.pdfPaperSize);
-        await triggerDownload(pdfBlob, `sitesnap-${base}-${stamp}.pdf`);
-        exportMeta = {
-          ...exportMeta,
-          pdfBytes: pdfBlob.size
-        };
-      }
-      await runtimeClient.exportCapture({
-        sessionId,
-        exportMeta
-      });
-      setStatus(`${exportLabel} downloaded.`);
     }
   });
 

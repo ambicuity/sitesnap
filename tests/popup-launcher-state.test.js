@@ -15,8 +15,18 @@ describe('popup launcher state helpers', () => {
 
   it('computes capturable context correctly', () => {
     expect(canCaptureContext({ tabId: 123, url: 'https://example.com/page' })).toBe(true);
+    expect(canCaptureContext({ tabId: 123, url: 'http://example.com/page' })).toBe(true);
     expect(canCaptureContext({ tabId: 123, url: 'chrome://flags' })).toBe(false);
     expect(canCaptureContext({ tabId: 0, url: 'https://example.com' })).toBe(false);
+  });
+
+  it('rejects non-http(s) schemes that capture cannot run on', () => {
+    expect(canCaptureContext({ tabId: 123, url: 'file:///tmp/page.html' })).toBe(false);
+    expect(canCaptureContext({ tabId: 123, url: 'devtools://devtools/bundled/inspector.html' })).toBe(false);
+    expect(canCaptureContext({ tabId: 123, url: 'view-source:https://example.com' })).toBe(false);
+    expect(canCaptureContext({ tabId: 123, url: 'ftp://example.com/file' })).toBe(false);
+    expect(canCaptureContext({ tabId: 123, url: '' })).toBe(false);
+    expect(canCaptureContext({ tabId: 123 })).toBe(false);
   });
 
   it('returns latest capture from history and formats summary', () => {

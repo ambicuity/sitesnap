@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SiteSnap",
-  "version": "1.0.1",
+  "version": "1.0.5",
   "description": "Capture full-page screenshots, annotate with precision, and export professional PNG/PDF files.",
   "minimum_chrome_version": "123",
   "action": {
@@ -30,7 +30,7 @@
     "sidePanel",
     "downloads"
   ],
-  "host_permissions": [
+  "optional_host_permissions": [
     "http://*/*",
     "https://*/*"
   ],

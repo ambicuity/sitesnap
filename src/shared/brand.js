@@ -2,7 +2,19 @@ export const BRAND_NAME = 'SiteSnap';
 export const BRAND_ASSISTANT_NAME = 'SiteSnap Workspace Assistant';
 export const BRAND_MANIFEST_DESCRIPTION = 'Capture full-page screenshots, annotate with precision, and export professional PNG/PDF files.';
 export const BRAND_EXPORT_SUBJECT = 'SiteSnap Export';
-export const BRAND_FOOTER_COPY = 'SiteSnap v1.0.1 · Built for Chrome 123+ · Private by default';
+function resolveExtensionVersion() {
+  try {
+    const version = globalThis?.chrome?.runtime?.getManifest?.()?.version;
+    if (version) {
+      return String(version);
+    }
+  } catch {
+    // Non-extension contexts (tests, previews) use the static fallback below.
+  }
+  return '1.0.5';
+}
+
+export const BRAND_FOOTER_COPY = `SiteSnap v${resolveExtensionVersion()} · Built for Chrome 123+ · Private by default`;
 export const BRAND_SUPPORT_URL = 'https://buymeacoffee.com/ritesh.rana';
 
 function resolveBrandIconPath(size) {
