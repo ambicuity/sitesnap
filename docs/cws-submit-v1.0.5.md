@@ -66,13 +66,21 @@ Support:
 3. Approve site access prompt if shown.
 4. Export PNG/JPEG/PDF from popup or workspace.
 
-## Manual dashboard steps (sign-in required)
+## Publish status (from GitHub, no manual upload needed)
+- v1.0.5 was uploaded and submitted from GitHub Actions on 2026-12-01:
+  run `46712757309` (`workflow_dispatch`, `publish=true`).
+- Store summary: `uploadState SUCCEEDED`, `uploadedCrxVersion 1.0.5`,
+  `publishState PENDING_REVIEW`, `submittedRevision 1.0.5`
+  (live `publishedRevision` remains `1.0.4` until review completes).
+- CI source: `.github/workflows/chrome-webstore-publish.yml` (v2 Publish API,
+  `CWS_SERVICE_ACCOUNT_JSON` repo secret, same publisher/service account as the
+  other extensions). Future releases publish the same way: push a `v*` tag with
+  matching versions, or dispatch the workflow with `publish=true`.
+
+## Manual dashboard steps (only if the pipeline needs a retry)
 1. Open Chrome Web Store Developer Dashboard and select SiteSnap.
-2. Go to `Package` and click `Upload new package`.
-3. Upload `sitesnap-cws-upload-v1.0.5.zip`.
-4. Wait for processing and clear any blocking issues.
-5. Complete `Store listing`, `Privacy`, `Distribution` using this file.
-6. Submit for review.
+2. Check the 1.0.5 submission state under `Package` / `Publishing`.
+3. If a re-upload is ever required, upload `sitesnap-cws-upload-v1.0.5.zip`.
 
 ## Post-submit smoke checks
 1. Install extension from store listing.
